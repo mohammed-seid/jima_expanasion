@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Streamlit secrets & local env
+.streamlit/secrets.toml
+.env
+.env.*
+
+# Local caches & raw survey exports
+*.rds
+*.RData
+*.Rhistory
+seedling_data.xlsx
+*_cache*
+
+# Quarto / R build outputs
+*_files/
+*.html
+.quarto/
+
+# OS
+.DS_Store
+Thumbs.db
