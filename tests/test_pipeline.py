@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import openpyxl
+import numpy as np
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
@@ -21,9 +22,10 @@ from src.charts import (
     chart_woreda_progress,
     chart_wtp_donut,
 )
+from src.dictionaries import WHY_HELPFUL_LABELS
 from src.exports import build_styled_excel_bytes
 from src.kobo_client import normalize_kobo_records
-from src.pipeline import process_survey_data
+from src.pipeline import count_multiselect, process_survey_data
 from src.sections import build_all_sections
 
 
@@ -292,6 +294,21 @@ class TestJimmaPipeline(unittest.TestCase):
         metric_vals = [m.value for m in at.metric]
         self.assertIn("2", metric_vals)  # Unique Actual Interviews & Eligible Households
         self.assertIn("70", metric_vals)  # Yr-1 Realistic Buy (training 9999/5000 excluded)
+
+    def test_count_multiselect_handles_nan_and_string_dtype(self):
+        # Regression test for Streamlit Cloud pandas StringDtype / np.nan / pd.NA handling
+        mixed = pd.Series(["income shade", np.nan, pd.NA, None, "", 123, "income"])
+        out = count_multiselect(mixed, WHY_HELPFUL_LABELS, denom_n=7, item_col="Reason Most Helpful")
+        income_row = out[out["Code"] == "income"].iloc[0]
+        self.assertEqual(int(income_row["Households (N)"]), 2)
+
+        all_nan = pd.Series([np.nan, np.nan], dtype="float64")
+        out_empty = count_multiselect(all_nan, WHY_HELPFUL_LABELS, denom_n=2, item_col="Reason Most Helpful")
+        self.assertEqual(int(out_empty["Households (N)"].sum()), 0)
+
+        str_dtype = pd.Series(["income", None, "shade"], dtype="string")
+        out_str = count_multiselect(str_dtype, WHY_HELPFUL_LABELS, denom_n=3, item_col="Reason Most Helpful")
+        self.assertEqual(int(out_str[out_str["Code"] == "income"]["Households (N)"].iloc[0]), 1)
 
 
 if __name__ == "__main__":

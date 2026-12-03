@@ -24,36 +24,33 @@ def safe_chr_val(val) -> str | None:
     """Convert a scalar value to trimmed string or None if missing/sentinel."""
     if val is None or (isinstance(val, float) and math.isnan(val)):
         return None
-    if pd.isna(val):
-        return None
-    s = str(val).strip()
-    # Handle integer-like floats from Excel e.g. '1.0' -> '1' when appropriate?
-    # Keep raw string representation except stripping whitespace, matching R as.character
+    try:
+        if pd.isna(val):
+            return None
+    except Exception:
+        pass
+    if isinstance(val, (list, tuple, set)):
+        s = " ".join(str(x).strip() for x in val if x is not None).strip()
+    else:
+        s = str(val).strip()
     if s in MISSING_TOKENS:
         return None
     return s
 
 
 def safe_chr_series(s: pd.Series) -> pd.Series:
-    """Vectorized/clean conversion to nullable object Series of stripped strings or None."""
-    out = s.astype(object).where(s.notna(), None)
-    def _clean(v):
-        if v is None:
-            return None
-        try:
-            if pd.isna(v):
-                return None
-        except Exception:
-            pass
-        txt = str(v).strip()
-        return None if txt in MISSING_TOKENS else txt
-    return out.map(_clean)
+    """Clean conversion to object Series of stripped strings or None."""
+    cleaned = [safe_chr_val(v) for v in s.tolist()]
+    return pd.Series(cleaned, index=s.index, dtype=object)
 
 
 def get_col_chr(df: pd.DataFrame, col_name: str) -> pd.Series:
     """Return cleaned string Series for col_name or all-None Series if absent."""
     if col_name in df.columns:
-        return safe_chr_series(df[col_name])
+        col_obj = df[col_name]
+        if isinstance(col_obj, pd.DataFrame):
+            col_obj = col_obj.iloc[:, 0]
+        return safe_chr_series(col_obj)
     return pd.Series([None] * len(df), index=df.index, dtype=object)
 
 
@@ -66,7 +63,10 @@ def to_num_na(s: pd.Series) -> pd.Series:
 def get_col_num_na(df: pd.DataFrame, col_name: str) -> pd.Series:
     """Return numeric float64 Series with NaNs, or all-NaN if column absent."""
     if col_name in df.columns:
-        return to_num_na(df[col_name])
+        col_obj = df[col_name]
+        if isinstance(col_obj, pd.DataFrame):
+            col_obj = col_obj.iloc[:, 0]
+        return to_num_na(col_obj)
     return pd.Series(np.nan, index=df.index, dtype="float64")
 
 
@@ -99,14 +99,19 @@ def parse_flex_date(s: pd.Series) -> pd.Series:
     if len(chr_s) == 0:
         return out
 
-    is_num = chr_s.map(lambda v: bool(v is not None and re.match(r"^[0-9]+(\.[0-9]+)?$", v)))
+    vals = chr_s.tolist()
+    is_num = pd.Series(
+        [bool(isinstance(v, str) and re.match(r"^[0-9]+(\.[0-9]+)?$", v)) for v in vals],
+        index=s.index,
+        dtype=bool,
+    )
     if is_num.any():
         nums = pd.to_numeric(chr_s[is_num], errors="coerce")
         out.loc[is_num] = pd.to_datetime(np.floor(nums), unit="D", origin="1899-12-30", errors="coerce")
 
-    non_num_mask = (~is_num) & chr_s.notna()
+    non_num_mask = (~is_num) & pd.Series([isinstance(v, str) for v in vals], index=s.index, dtype=bool)
     if non_num_mask.any():
-        substr = chr_s[non_num_mask].map(lambda v: v[:10])
+        substr = pd.Series([str(v)[:10] for v in chr_s[non_num_mask].tolist()], index=chr_s[non_num_mask].index)
         out.loc[non_num_mask] = pd.to_datetime(substr, errors="coerce")
 
     return out.dt.normalize()
@@ -119,22 +124,25 @@ def parse_flex_datetime(s: pd.Series) -> pd.Series:
     if len(chr_s) == 0:
         return out
 
-    is_num = chr_s.map(lambda v: bool(v is not None and re.match(r"^[0-9]+(\.[0-9]+)?$", v)))
+    vals = chr_s.tolist()
+    is_num = pd.Series(
+        [bool(isinstance(v, str) and re.match(r"^[0-9]+(\.[0-9]+)?$", v)) for v in vals],
+        index=s.index,
+        dtype=bool,
+    )
     if is_num.any():
         nums = pd.to_numeric(chr_s[is_num], errors="coerce")
         out.loc[is_num] = pd.to_datetime((nums - 25569.0) * 86400.0, unit="s", origin="1970-01-01", errors="coerce")
 
-    non_num_mask = (~is_num) & chr_s.notna()
+    non_num_mask = (~is_num) & pd.Series([isinstance(v, str) for v in vals], index=s.index, dtype=bool)
     if non_num_mask.any():
         parsed = pd.to_datetime(chr_s[non_num_mask], errors="coerce", utc=True)
         parsed = parsed.dt.tz_localize(None)
         na_sub = parsed.isna()
         if na_sub.any():
             fallback_idx = chr_s[non_num_mask].index[na_sub]
-            parsed.loc[fallback_idx] = pd.to_datetime(
-                chr_s.loc[fallback_idx].map(lambda v: v[:10]),
-                errors="coerce",
-            )
+            fallback_strs = pd.Series([str(v)[:10] for v in chr_s.loc[fallback_idx].tolist()], index=fallback_idx)
+            parsed.loc[fallback_idx] = pd.to_datetime(fallback_strs, errors="coerce")
         out.loc[non_num_mask] = parsed
 
     return out
@@ -213,7 +221,7 @@ def count_multiselect(
 ) -> pd.DataFrame:
     """Tabulate space-separated select_multiple values matching QMD count_multiselect."""
     valid_vec = safe_chr_series(series)
-    non_missing = [v for v in valid_vec.tolist() if v is not None]
+    non_missing = [str(v) for v in valid_vec.tolist() if v is not None and not pd.isna(v) and str(v).strip() != ""]
     tokens_per_row = [set(v.split()) for v in non_missing]
     tot_mentions = sum(len(t) for t in tokens_per_row)
     n_responded = len(non_missing)
@@ -344,14 +352,17 @@ def process_survey_data(
         wc = woreda_code.iat[idx]
         wo = woreda_other.iat[idx]
         aw = assigned_woreda.iat[idx]
-        if wc == "other" and wo is not None:
-            return f"Other: {wo}"
-        if wc is not None and wc in WOREDA_LABELS:
-            return WOREDA_LABELS[wc]
-        if aw is not None:
-            return aw
-        if wc is not None:
-            return wc
+        wc_str = wc if isinstance(wc, str) else None
+        wo_str = wo if isinstance(wo, str) else None
+        aw_str = aw if isinstance(aw, str) else None
+        if wc_str == "other" and wo_str is not None:
+            return f"Other: {wo_str}"
+        if wc_str is not None and wc_str in WOREDA_LABELS:
+            return WOREDA_LABELS[wc_str]
+        if aw_str is not None:
+            return aw_str
+        if wc_str is not None:
+            return wc_str
         return "Unknown"
 
     woreda_label = pd.Series([_resolve_woreda(i) for i in range(len(work))], index=work.index, dtype=object)
