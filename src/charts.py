@@ -238,10 +238,22 @@ def chart_gps_map(df_actual: pd.DataFrame) -> go.Figure | None:
         lon="start_lon",
         color="Status",
         hover_name="resp_id_clean",
-        hover_data={"woreda_label": True, "kebele_label": True, "enumerator_clean": True, "start_lat": ":.4f", "start_lon": ":.4f"},
+        hover_data={
+            "woreda_label": True,
+            "kebele_label": True,
+            "enumerator_clean": True,
+            "start_lat": ":.4f",
+            "start_lon": ":.4f",
+        },
         color_discrete_map={"Eligible": OAF_PRI_GREEN, "Ineligible / Refused": "#E65100"},
-        zoom=8,
-        height=420,
+        center=dict(lat=9.145, lon=40.4897),
+        zoom=5.2,
+        height=480,
     )
-    fig.update_layout(map_style="open-street-map", margin=dict(l=0, r=0, t=36, b=0), title="Interview GPS Locations (Training Excluded)")
+    fig.update_traces(marker=dict(size=16, opacity=0.9))
+    fig.update_layout(
+        map_style="open-street-map",
+        margin=dict(l=0, r=0, t=40, b=0),
+        title=dict(text="Interview GPS Locations — Ethiopia Overview", font=dict(size=14, color=OAF_DARK_GREEN)),
+    )
     return fig

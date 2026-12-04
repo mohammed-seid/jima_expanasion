@@ -39,57 +39,118 @@ from src.pipeline import ProcessedSurveyData, process_survey_data
 from src.sections import SectionReport, TableSpec, build_all_sections
 
 st.set_page_config(
-    page_title="Jimma Tree Seedling Demand Survey | One Acre Fund",
+    page_title="One Acre Fund — Jimma Expansion Survey",
     page_icon="🌱",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-# Inject subtle One Acre Fund styling
+# Inject One Acre Fund styling (compact banner, colorful visible tabs, metric cards)
 st.markdown(
     f"""
     <style>
       .oaf-banner {{
         background: linear-gradient(135deg, {OAF_DARK_GREEN} 0%, {OAF_PRI_GREEN} 100%);
         color: #FFFFFF;
-        padding: 1.15rem 1.4rem;
+        padding: 0.95rem 1.35rem;
         border-radius: 10px;
-        margin-bottom: 1rem;
+        margin-bottom: 0.85rem;
+        box-shadow: 0 2px 8px rgba(27, 94, 32, 0.18);
       }}
       .oaf-banner h1 {{
         margin: 0;
         font-size: 1.45rem;
         font-weight: 700;
         color: #FFFFFF;
-      }}
-      .oaf-banner p {{
-        margin: 0.3rem 0 0 0;
-        font-size: 0.92rem;
-        color: #E8F5E9;
-      }}
-      .oaf-audit-bar {{
-        background-color: {OAF_LGT_GREEN};
-        border-left: 5px solid {OAF_DARK_GREEN};
-        padding: 0.75rem 1rem;
-        border-radius: 6px;
-        margin-bottom: 1rem;
-        color: #1B5E20;
-        font-size: 0.92rem;
+        letter-spacing: 0.2px;
       }}
       .oaf-section-hdr {{
-        background-color: {OAF_LGT_GREEN};
-        border-left: 4px solid {OAF_PRI_GREEN};
+        background: linear-gradient(90deg, {OAF_LGT_GREEN} 0%, #F4FAF4 100%);
+        border-left: 5px solid {OAF_PRI_GREEN};
         padding: 0.65rem 1rem;
         border-radius: 6px;
+        margin-top: 0.35rem;
         margin-bottom: 0.9rem;
       }}
       .oaf-section-hdr h3 {{
         margin: 0;
         color: {OAF_DARK_GREEN};
-        font-size: 1.12rem;
+        font-size: 1.1rem;
       }}
       .oaf-section-hdr small {{
         color: #2E7D32;
+        font-weight: 500;
+      }}
+      /* Colorful, high-visibility section tabs */
+      div[data-testid="stTabs"] div[data-baseweb="tab-list"] {{
+        gap: 6px;
+        flex-wrap: wrap;
+        background-color: #F4F8F4;
+        padding: 8px;
+        border-radius: 10px;
+        border: 1px solid #C8E6C9;
+        margin-bottom: 0.75rem;
+      }}
+      div[data-testid="stTabs"] button[data-baseweb="tab"] {{
+        background-color: #E8F5E9;
+        color: #1B5E20;
+        border: 1.5px solid #81C784;
+        border-radius: 8px;
+        padding: 0.45rem 0.85rem;
+        font-weight: 600;
+        font-size: 0.88rem;
+        transition: all 0.15s ease;
+        height: auto;
+      }}
+      div[data-testid="stTabs"] button[data-baseweb="tab"]:hover {{
+        background-color: #C8E6C9;
+        border-color: #2E7D32;
+        color: #1B5E20;
+      }}
+      div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] {{
+        background: linear-gradient(135deg, {OAF_DARK_GREEN} 0%, {OAF_PRI_GREEN} 100%);
+        color: #FFFFFF;
+        border-color: {OAF_DARK_GREEN};
+        box-shadow: 0 2px 6px rgba(27, 94, 32, 0.28);
+      }}
+      div[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] p {{
+        color: #FFFFFF !important;
+        font-weight: 700;
+      }}
+      div[data-testid="stTabs"] div[data-baseweb="tab-highlight"] {{
+        display: none;
+      }}
+      /* Dynamic metric cards for KPI summaries */
+      div[data-testid="stMetric"] {{
+        background-color: #F7FBF7;
+        border: 1px solid #D5E8D6;
+        border-left: 4px solid {OAF_PRI_GREEN};
+        border-radius: 8px;
+        padding: 0.55rem 0.75rem;
+      }}
+      div[data-testid="stMetric"] label {{
+        color: #2E7D32;
+        font-weight: 600;
+      }}
+      .oaf-total-strip {{
+        background-color: #E8F5E9;
+        border: 1px solid #A5D6A7;
+        border-left: 4px solid {OAF_DARK_GREEN};
+        border-radius: 6px;
+        padding: 0.5rem 0.85rem;
+        margin-top: -0.35rem;
+        margin-bottom: 0.9rem;
+        font-size: 0.86rem;
+        color: #1B5E20;
+      }}
+      .oaf-tbl-title {{
+        font-weight: 700;
+        color: {OAF_DARK_GREEN};
+        font-size: 0.95rem;
+        margin-top: 0.55rem;
+        margin-bottom: 0.25rem;
+        border-bottom: 2px solid #E8F5E9;
+        padding-bottom: 0.2rem;
       }}
     </style>
     """,
@@ -97,54 +158,145 @@ st.markdown(
 )
 
 
-def _format_table_for_display(df: pd.DataFrame, has_total: bool = False):
-    """Format numeric, decimal, and percentage columns cleanly for Streamlit tables."""
-    if len(df) == 0:
-        return df
+def _is_pct_col(col_name: str) -> bool:
+    return bool(re.search(r"(%|\bPct\b|\bRate\b|\bShare\b|Retention)", col_name))
 
-    formatters = {}
-    for col in df.columns:
+
+def _is_int_col(col_name: str) -> bool:
+    return bool(
+        re.search(
+            r"(\(N\)|\(Sum\)|Total Seedlings|Total Trees|Total Qty|Total Planned|Total 3-Yr|Capacity \(Sum\))",
+            col_name,
+        )
+        or col_name
+        in {
+            "Interviews",
+            "Eligible",
+            "Ranked (N)",
+            "Top-1 (N)",
+            "Top-3 (N)",
+            "Top-5 (N)",
+            "Borda Score",
+            "Overall Priority",
+        }
+    )
+
+
+def _is_dec_col(col_name: str) -> bool:
+    return bool(re.search(r"(Mean|Avg|Median|Min|Max|Price|ETB|Elasticity|Duration|Precision|Drift|\(ha\))", col_name))
+
+
+def _format_scalar_for_strip(col_name: str, val) -> str:
+    if val is None or pd.isna(val):
+        return "—"
+    if isinstance(val, (int, float, np.number)):
+        if _is_pct_col(col_name):
+            return f"{float(val) * 100:.1f}%"
+        if _is_int_col(col_name):
+            return f"{int(round(float(val))):,}"
+        if _is_dec_col(col_name):
+            return f"{float(val):,.2f}"
+        return f"{val:,}" if isinstance(val, (int, np.integer)) else f"{val}"
+    return str(val)
+
+
+def _build_dynamic_table_config(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """Scale 0-1 rates to 0-100 for interactive ProgressColumn bars and configure NumberColumns."""
+    disp = df.copy()
+    col_cfg: dict = {}
+
+    for col in disp.columns:
         c = str(col)
-        if not pd.api.types.is_numeric_dtype(df[col]):
+        if not pd.api.types.is_numeric_dtype(disp[col]):
             continue
-        if re.search(r"(%|\bPct\b|\bRate\b|\bShare\b|Retention)", c):
-            formatters[col] = lambda v: "" if pd.isna(v) else f"{v * 100:.1f}%"
-        elif (
-            re.search(
-                r"(\(N\)|\(Sum\)|Total Seedlings|Total Trees|Total Qty|Total Planned|Total 3-Yr|Capacity \(Sum\))",
+        if _is_pct_col(c):
+            disp[col] = disp[col].astype(float) * 100.0
+            col_cfg[col] = st.column_config.ProgressColumn(
                 c,
+                min_value=0.0,
+                max_value=100.0,
+                format="%.1f%%",
             )
-            or c in {"Interviews", "Eligible", "Ranked (N)", "Top-1 (N)", "Top-3 (N)", "Top-5 (N)", "Borda Score", "Overall Priority"}
-        ):
-            formatters[col] = lambda v: "" if pd.isna(v) else f"{int(round(v)):,}"
-        elif re.search(r"(Mean|Avg|Median|Min|Max|Price|ETB|Elasticity|Duration|Precision|Drift|\(ha\))", c):
-            formatters[col] = lambda v: "" if pd.isna(v) else f"{v:,.2f}"
-        elif pd.api.types.is_integer_dtype(df[col]):
-            formatters[col] = lambda v: "" if pd.isna(v) else f"{int(v):,}"
+        elif _is_int_col(c) or pd.api.types.is_integer_dtype(disp[col]):
+            col_cfg[col] = st.column_config.NumberColumn(c, format="localized")
+        elif _is_dec_col(c):
+            col_cfg[col] = st.column_config.NumberColumn(c, format="%.2f")
 
-    styler = df.style.format(formatters, na_rep="")
-    if has_total and len(df) > 0:
-        last_idx = df.index[-1]
-
-        def _highlight_total(row):
-            if row.name == last_idx:
-                return ["background-color: #E8F5E9; font-weight: 700; color: #1B5E20"] * len(row)
-            return [""] * len(row)
-
-        styler = styler.apply(_highlight_total, axis=1)
-    return styler
+    return disp, col_cfg
 
 
-def _render_table(spec: TableSpec) -> None:
-    st.markdown(f"**{spec.title}**")
+def _render_kpi_cards(df: pd.DataFrame) -> None:
+    """Render 2-column KPI summary tables as responsive 4-column metric cards."""
+    label_col, val_col = df.columns[0], df.columns[1]
+    rows = df[[label_col, val_col]].to_dict("records")
+    for start_idx in range(0, len(rows), 4):
+        chunk = rows[start_idx : start_idx + 4]
+        cols = st.columns(4)
+        for col_widget, row in zip(cols, chunk):
+            lbl = str(row[label_col])
+            val = str(row[val_col])
+            col_widget.metric(label=lbl, value=val)
+
+
+def _render_table(spec: TableSpec, key_prefix: str = "tbl") -> None:
+    st.markdown(f'<div class="oaf-tbl-title">{spec.title}</div>', unsafe_allow_html=True)
     if len(spec.data) == 0:
         st.info("No records available for this table under the current filter.")
         return
-    st.dataframe(
-        _format_table_for_display(spec.data, has_total=spec.has_total),
-        width="stretch",
-        hide_index=True,
-    )
+
+    # 2-column Indicator/Value tables -> dynamic KPI card grid
+    if len(spec.data.columns) == 2 and str(spec.data.columns[1]) == "Value" and not spec.has_total:
+        _render_kpi_cards(spec.data)
+        return
+
+    df_full = spec.data.copy()
+    total_row_series = None
+    if spec.has_total and len(df_full) > 1:
+        total_row_series = df_full.iloc[-1]
+        body_df = df_full.iloc[:-1].copy().reset_index(drop=True)
+    else:
+        body_df = df_full
+
+    # Inline live search for larger analytical tables & audit rosters
+    if len(body_df) >= 8:
+        c_search, c_count = st.columns([3, 1])
+        with c_search:
+            query = st.text_input(
+                "Filter table",
+                key=f"search_{key_prefix}",
+                placeholder="🔍 Search rows...",
+                label_visibility="collapsed",
+            )
+        if query and query.strip():
+            q = query.strip().lower()
+            mask = body_df.astype(str).apply(lambda col: col.str.lower().str.contains(q, regex=False)).any(axis=1)
+            body_df = body_df[mask].reset_index(drop=True)
+        with c_count:
+            st.caption(f"Showing **{len(body_df):,}** row(s)")
+
+    if len(body_df) == 0:
+        st.info("No matching rows for your search filter.")
+    else:
+        disp_df, col_cfg = _build_dynamic_table_config(body_df)
+        row_height = min(460, max(165, 38 * len(disp_df) + 46))
+        st.dataframe(
+            disp_df,
+            column_config=col_cfg,
+            width="stretch",
+            hide_index=True,
+            height=row_height,
+        )
+
+    if total_row_series is not None:
+        parts = []
+        for col in df_full.columns:
+            val_fmt = _format_scalar_for_strip(str(col), total_row_series[col])
+            if val_fmt != "—":
+                parts.append(f"<span><strong>{col}:</strong> {val_fmt}</span>")
+        st.markdown(
+            f'<div class="oaf-total-strip">{" &nbsp;|&nbsp; ".join(parts)}</div>',
+            unsafe_allow_html=True,
+        )
 
 
 def _render_section_header(report: SectionReport) -> None:
@@ -164,8 +316,7 @@ def render_login_screen() -> None:
     st.markdown(
         """
         <div class="oaf-banner">
-          <h1>One Acre Fund — Ethiopia Tree Seedling Demand Study</h1>
-          <p>Jimma Expansion Survey Analytics Dashboard &bull; Secure Access Portal</p>
+          <h1>One Acre Fund — Jimma Expansion Survey</h1>
         </div>
         """,
         unsafe_allow_html=True,
@@ -358,8 +509,7 @@ def render_dashboard() -> None:
     st.markdown(
         """
         <div class="oaf-banner">
-          <h1>One Acre Fund — Ethiopia Tree Seedling Demand Study (Jimma Expansion Survey)</h1>
-          <p>Live KoboToolbox Pipeline &bull; Mandatory Training Exclusion &bull; Section-by-Section Analytics</p>
+          <h1>One Acre Fund — Jimma Expansion Survey</h1>
         </div>
         """,
         unsafe_allow_html=True,
@@ -374,8 +524,7 @@ def render_dashboard() -> None:
         with col2:
             st.info(
                 "You are logged in. Click the button below to fetch live survey submissions from "
-                "KoboToolbox. All training/practice submissions (`enumerator = test`, `survey_mode = training`, "
-                "or `is_training = 1`) will be automatically excluded before any analysis runs."
+                "KoboToolbox."
             )
             if st.button("🚀 Click to Fetch Live Data from KoboToolbox", type="primary", width="stretch"):
                 _trigger_kobo_fetch()
@@ -389,51 +538,170 @@ def render_dashboard() -> None:
     )
     proc = _slice_woredas(base_proc, selected_woredas)
 
-    # Mandatory Training Exclusion & Funnel Banner
-    st.markdown(
-        f"""
-        <div class="oaf-audit-bar">
-          <strong>Training Exclusion Verified:</strong>
-          Raw Submissions: <strong>{proc.n_raw_total:,}</strong> &rarr;
-          Training Excluded: <strong>{proc.n_training_excl:,}</strong> &rarr;
-          Pre-Start Excluded: <strong>{proc.n_pre_date_excl:,}</strong> &rarr;
-          Duplicates Removed: <strong>{proc.n_duplicates_excl:,}</strong> &rarr;
-          <strong>Unique Actual Interviews (Analysis Base): {proc.n_unique_actual:,}</strong>
-          (<strong>Eligible: {proc.n_eligible:,}</strong>)
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
     if proc.n_unique_actual == 0:
         st.warning(
             "0 non-training interviews match the current date/Woreda filters. "
             "Check your Analysis Start Date or Woreda selection in the sidebar."
         )
-        if proc.n_training_excl > 0:
-            with st.expander(f"Inspect {proc.n_training_excl} excluded training submission(s)"):
-                cols = [c for c in ["resp_id_clean", "survey_date", "enumerator_clean", "survey_mode_clean", "woreda_label"] if c in proc.excluded_training_df.columns]
-                st.dataframe(proc.excluded_training_df[cols], width="stretch", hide_index=True)
         return
 
     sections = build_all_sections(proc)
 
-    # Top Executive KPI Strip (strictly from post-training-exclusion data)
-    elig_df = proc.elig_df
-    n_elig = len(elig_df)
-    n_buyers = int(elig_df["is_cash_buyer"].sum()) if n_elig else 0
-    yr1_buy = int(round(elig_df["eff_buy_yr1"].sum())) if n_elig else 0
-    inc_3yr = int(round(elig_df["net_inc_3yr"].sum())) if n_elig else 0
+    # 9 Colorful Section Tabs directly below the title
+    tab_icons = ["📊", "👥", "🌾", "🌳", "🌱", "🚧", "🏆", "💰", "📍"]
+    tab_names = [f"{icon} {sec.sheet_name}" for icon, sec in zip(tab_icons, sections)]
+    tabs = st.tabs(tab_names)
 
-    k1, k2, k3, k4, k5 = st.columns(5)
-    k1.metric("Unique Actual Interviews", f"{proc.n_unique_actual:,}", f"-{proc.n_training_excl:,} training excl.", delta_color="off")
-    k2.metric("Eligible Households", f"{n_elig:,}", f"{(n_elig / proc.n_unique_actual * 100):.1f}% conversion")
-    k3.metric("Cash WTP Buyers", f"{n_buyers:,}", f"{(n_buyers / max(1, n_elig) * 100):.1f}% of eligible")
-    k4.metric("Yr-1 Realistic Buy", f"{yr1_buy:,}", "seedlings")
-    k5.metric("3-Yr Net Incremental", f"{inc_3yr:,}", "seedlings")
+    # Tab 1: Survey Progress
+    with tabs[0]:
+        sec = sections[0]
+        _render_section_header(sec)
+        c1, c2 = st.columns(2)
+        with c1:
+            fig_w = chart_woreda_progress(sec.tables[1].data)
+            if fig_w is not None:
+                st.plotly_chart(fig_w, width="stretch")
+        with c2:
+            fig_d = chart_daily_trend(proc.df)
+            if fig_d is not None:
+                st.plotly_chart(fig_d, width="stretch")
+        for idx, tbl in enumerate(sec.tables):
+            _render_table(tbl, key_prefix=f"t0_{idx}")
 
-    # Download bar
-    with st.expander("📥 Export Results (Training Excluded) & Audit Excluded Records", expanded=False):
+    # Tab 2: Sec 3 Socioeconomic
+    with tabs[1]:
+        sec = sections[1]
+        _render_section_header(sec)
+        fig_age, fig_edu = chart_demographics_age_edu(sec.tables[2].data, sec.tables[3].data)
+        c1, c2 = st.columns(2)
+        with c1:
+            if fig_age is not None:
+                st.plotly_chart(fig_age, width="stretch")
+        with c2:
+            if fig_edu is not None:
+                st.plotly_chart(fig_edu, width="stretch")
+        for idx, tbl in enumerate(sec.tables):
+            _render_table(tbl, key_prefix=f"t1_{idx}")
+
+    # Tab 3: Sec 4 Land & Livelihood
+    with tabs[2]:
+        sec = sections[2]
+        _render_section_header(sec)
+        c1, c2 = st.columns(2)
+        with c1:
+            fig_inc = chart_horizontal_share(sec.tables[3].data, "Income Source", "Households (N)", "Main Household Income Sources")
+            if fig_inc is not None:
+                st.plotly_chart(fig_inc, width="stretch")
+        with c2:
+            fig_crop = chart_horizontal_share(sec.tables[4].data, "Major Crop", "Households (N)", "Top Major Crops Grown", color="#00796B")
+            if fig_crop is not None:
+                st.plotly_chart(fig_crop, width="stretch")
+        for idx, tbl in enumerate(sec.tables):
+            _render_table(tbl, key_prefix=f"t2_{idx}")
+
+    # Tab 4: Sec 5 Current Trees
+    with tabs[3]:
+        sec = sections[3]
+        _render_section_header(sec)
+        fig_sp = chart_species_inventory(sec.tables[1].data)
+        if fig_sp is not None:
+            st.plotly_chart(fig_sp, width="stretch")
+        for idx, tbl in enumerate(sec.tables):
+            _render_table(tbl, key_prefix=f"t3_{idx}")
+
+    # Tab 5: Sec 6 Past Planting
+    with tabs[4]:
+        sec = sections[4]
+        _render_section_header(sec)
+        c1, c2 = st.columns(2)
+        with c1:
+            fig_src = chart_horizontal_share(
+                sec.tables[2].data,
+                "Seedling Source",
+                "Unique Planter HHs Using (N)",
+                "Seedling Sources Used Last Rainy Season",
+            )
+            if fig_src is not None:
+                st.plotly_chart(fig_src, width="stretch")
+        with c2:
+            fig_lim = chart_horizontal_share(
+                sec.tables[5].data,
+                "Limitation Faced Last Year",
+                "Households (N)",
+                "Supply & Demand Limitations Faced Last Year",
+                color="#EF6C00",
+            )
+            if fig_lim is not None:
+                st.plotly_chart(fig_lim, width="stretch")
+        for idx, tbl in enumerate(sec.tables):
+            _render_table(tbl, key_prefix=f"t4_{idx}")
+
+    # Tab 6: Sec 7 Constraints & Ext
+    with tabs[5]:
+        sec = sections[5]
+        _render_section_header(sec)
+        c1, c2 = st.columns(2)
+        with c1:
+            fig_con = chart_horizontal_share(
+                sec.tables[1].data,
+                "Tree-Planting Constraint",
+                "Households (N)",
+                "Main Tree-Planting Constraints",
+                color="#EF6C00",
+            )
+            if fig_con is not None:
+                st.plotly_chart(fig_con, width="stretch")
+        with c2:
+            fig_sup = chart_horizontal_share(
+                sec.tables[2].data,
+                "Priority Support Need",
+                "Households (N)",
+                "Priority Farmer Support Needs",
+                color="#00796B",
+            )
+            if fig_sup is not None:
+                st.plotly_chart(fig_sup, width="stretch")
+        for idx, tbl in enumerate(sec.tables):
+            _render_table(tbl, key_prefix=f"t5_{idx}")
+
+    # Tab 7: Sec 8 Preference Ranking
+    with tabs[6]:
+        sec = sections[6]
+        _render_section_header(sec)
+        fig_borda = chart_preference_borda(sec.tables[0].data)
+        if fig_borda is not None:
+            st.plotly_chart(fig_borda, width="stretch")
+        for idx, tbl in enumerate(sec.tables):
+            _render_table(tbl, key_prefix=f"t6_{idx}")
+
+    # Tab 8: Sec 9 Future Demand & WTP
+    with tabs[7]:
+        sec = sections[7]
+        _render_section_header(sec)
+        c1, c2 = st.columns([1, 1.5])
+        with c1:
+            fig_wtp = chart_wtp_donut(sec.tables[3].data)
+            if fig_wtp is not None:
+                st.plotly_chart(fig_wtp, width="stretch")
+        with c2:
+            fig_dem = chart_demand_price_sensitivity(sec.tables[1].data)
+            if fig_dem is not None:
+                st.plotly_chart(fig_dem, width="stretch")
+        for idx, tbl in enumerate(sec.tables):
+            _render_table(tbl, key_prefix=f"t7_{idx}")
+
+    # Tab 9: Sec 10 Verification & Notes
+    with tabs[8]:
+        sec = sections[8]
+        _render_section_header(sec)
+        fig_map = chart_gps_map(proc.df)
+        if fig_map is not None:
+            st.plotly_chart(fig_map, width="stretch")
+        for idx, tbl in enumerate(sec.tables):
+            _render_table(tbl, key_prefix=f"t8_{idx}")
+
+    # Export controls placed cleanly below section tabs
+    with st.expander("📥 Export Results (Excel & CSV)", expanded=False):
         dl1, dl2, dl3 = st.columns(3)
         with dl1:
             excel_bytes = build_styled_excel_bytes(sections)
@@ -462,163 +730,6 @@ def render_dashboard() -> None:
                 mime="text/csv",
                 width="stretch",
             )
-
-        if proc.n_training_excl > 0:
-            st.caption(f"Excluded training/test records ({proc.n_training_excl} rows — excluded from all calculations above):")
-            audit_cols = [c for c in ["resp_id_clean", "survey_date", "enumerator_clean", "survey_mode_clean", "woreda_label", "kebele_label"] if c in proc.excluded_training_df.columns]
-            st.dataframe(proc.excluded_training_df[audit_cols], width="stretch", hide_index=True)
-
-    # 9 Section Tabs matching the QMD
-    tab_names = [sec.sheet_name for sec in sections]
-    tabs = st.tabs(tab_names)
-
-    # Tab 1: Survey Progress
-    with tabs[0]:
-        sec = sections[0]
-        _render_section_header(sec)
-        c1, c2 = st.columns(2)
-        with c1:
-            fig_w = chart_woreda_progress(sec.tables[1].data)
-            if fig_w is not None:
-                st.plotly_chart(fig_w, width="stretch")
-        with c2:
-            fig_d = chart_daily_trend(proc.df)
-            if fig_d is not None:
-                st.plotly_chart(fig_d, width="stretch")
-        for tbl in sec.tables:
-            _render_table(tbl)
-
-    # Tab 2: Sec 3 Socioeconomic
-    with tabs[1]:
-        sec = sections[1]
-        _render_section_header(sec)
-        fig_age, fig_edu = chart_demographics_age_edu(sec.tables[2].data, sec.tables[3].data)
-        c1, c2 = st.columns(2)
-        with c1:
-            if fig_age is not None:
-                st.plotly_chart(fig_age, width="stretch")
-        with c2:
-            if fig_edu is not None:
-                st.plotly_chart(fig_edu, width="stretch")
-        for tbl in sec.tables:
-            _render_table(tbl)
-
-    # Tab 3: Sec 4 Land & Livelihood
-    with tabs[2]:
-        sec = sections[2]
-        _render_section_header(sec)
-        c1, c2 = st.columns(2)
-        with c1:
-            fig_inc = chart_horizontal_share(sec.tables[3].data, "Income Source", "Households (N)", "Main Household Income Sources")
-            if fig_inc is not None:
-                st.plotly_chart(fig_inc, width="stretch")
-        with c2:
-            fig_crop = chart_horizontal_share(sec.tables[4].data, "Major Crop", "Households (N)", "Top Major Crops Grown", color="#00796B")
-            if fig_crop is not None:
-                st.plotly_chart(fig_crop, width="stretch")
-        for tbl in sec.tables:
-            _render_table(tbl)
-
-    # Tab 4: Sec 5 Current Trees
-    with tabs[3]:
-        sec = sections[3]
-        _render_section_header(sec)
-        fig_sp = chart_species_inventory(sec.tables[1].data)
-        if fig_sp is not None:
-            st.plotly_chart(fig_sp, width="stretch")
-        for tbl in sec.tables:
-            _render_table(tbl)
-
-    # Tab 5: Sec 6 Past Planting
-    with tabs[4]:
-        sec = sections[4]
-        _render_section_header(sec)
-        c1, c2 = st.columns(2)
-        with c1:
-            fig_src = chart_horizontal_share(
-                sec.tables[2].data,
-                "Seedling Source",
-                "Unique Planter HHs Using (N)",
-                "Seedling Sources Used Last Rainy Season",
-            )
-            if fig_src is not None:
-                st.plotly_chart(fig_src, width="stretch")
-        with c2:
-            fig_lim = chart_horizontal_share(
-                sec.tables[5].data,
-                "Limitation Faced Last Year",
-                "Households (N)",
-                "Supply & Demand Limitations Faced Last Year",
-                color="#EF6C00",
-            )
-            if fig_lim is not None:
-                st.plotly_chart(fig_lim, width="stretch")
-        for tbl in sec.tables:
-            _render_table(tbl)
-
-    # Tab 6: Sec 7 Constraints & Ext
-    with tabs[5]:
-        sec = sections[5]
-        _render_section_header(sec)
-        c1, c2 = st.columns(2)
-        with c1:
-            fig_con = chart_horizontal_share(
-                sec.tables[1].data,
-                "Tree-Planting Constraint",
-                "Households (N)",
-                "Main Tree-Planting Constraints",
-                color="#EF6C00",
-            )
-            if fig_con is not None:
-                st.plotly_chart(fig_con, width="stretch")
-        with c2:
-            fig_sup = chart_horizontal_share(
-                sec.tables[2].data,
-                "Priority Support Need",
-                "Households (N)",
-                "Priority Farmer Support Needs",
-                color="#00796B",
-            )
-            if fig_sup is not None:
-                st.plotly_chart(fig_sup, width="stretch")
-        for tbl in sec.tables:
-            _render_table(tbl)
-
-    # Tab 7: Sec 8 Preference Ranking
-    with tabs[6]:
-        sec = sections[6]
-        _render_section_header(sec)
-        fig_borda = chart_preference_borda(sec.tables[0].data)
-        if fig_borda is not None:
-            st.plotly_chart(fig_borda, width="stretch")
-        for tbl in sec.tables:
-            _render_table(tbl)
-
-    # Tab 8: Sec 9 Future Demand & WTP
-    with tabs[7]:
-        sec = sections[7]
-        _render_section_header(sec)
-        c1, c2 = st.columns([1, 1.5])
-        with c1:
-            fig_wtp = chart_wtp_donut(sec.tables[3].data)
-            if fig_wtp is not None:
-                st.plotly_chart(fig_wtp, width="stretch")
-        with c2:
-            fig_dem = chart_demand_price_sensitivity(sec.tables[1].data)
-            if fig_dem is not None:
-                st.plotly_chart(fig_dem, width="stretch")
-        for tbl in sec.tables:
-            _render_table(tbl)
-
-    # Tab 9: Sec 10 Verification & Notes
-    with tabs[8]:
-        sec = sections[8]
-        _render_section_header(sec)
-        fig_map = chart_gps_map(proc.df)
-        if fig_map is not None:
-            st.plotly_chart(fig_map, width="stretch")
-        for tbl in sec.tables:
-            _render_table(tbl)
 
 
 def main() -> None:
