@@ -120,18 +120,6 @@ st.markdown(
       div[data-testid="stTabs"] div[data-baseweb="tab-highlight"] {{
         display: none;
       }}
-      /* Dynamic metric cards for KPI summaries */
-      div[data-testid="stMetric"] {{
-        background-color: #F7FBF7;
-        border: 1px solid #D5E8D6;
-        border-left: 4px solid {OAF_PRI_GREEN};
-        border-radius: 8px;
-        padding: 0.55rem 0.75rem;
-      }}
-      div[data-testid="stMetric"] label {{
-        color: #2E7D32;
-        font-weight: 600;
-      }}
       .oaf-total-strip {{
         background-color: #E8F5E9;
         border: 1px solid #A5D6A7;
@@ -225,28 +213,10 @@ def _build_dynamic_table_config(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     return disp, col_cfg
 
 
-def _render_kpi_cards(df: pd.DataFrame) -> None:
-    """Render 2-column KPI summary tables as responsive 4-column metric cards."""
-    label_col, val_col = df.columns[0], df.columns[1]
-    rows = df[[label_col, val_col]].to_dict("records")
-    for start_idx in range(0, len(rows), 4):
-        chunk = rows[start_idx : start_idx + 4]
-        cols = st.columns(4)
-        for col_widget, row in zip(cols, chunk):
-            lbl = str(row[label_col])
-            val = str(row[val_col])
-            col_widget.metric(label=lbl, value=val)
-
-
 def _render_table(spec: TableSpec, key_prefix: str = "tbl") -> None:
     st.markdown(f'<div class="oaf-tbl-title">{spec.title}</div>', unsafe_allow_html=True)
     if len(spec.data) == 0:
         st.info("No records available for this table under the current filter.")
-        return
-
-    # 2-column Indicator/Value tables -> dynamic KPI card grid
-    if len(spec.data.columns) == 2 and str(spec.data.columns[1]) == "Value" and not spec.has_total:
-        _render_kpi_cards(spec.data)
         return
 
     df_full = spec.data.copy()

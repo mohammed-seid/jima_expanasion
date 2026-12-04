@@ -291,9 +291,27 @@ class TestJimmaPipeline(unittest.TestCase):
         self.assertFalse(at.exception)
         self.assertEqual(len(at.error), 0)
         self.assertEqual(len(at.tabs), 9)
-        metric_vals = [m.value for m in at.metric]
-        self.assertIn("2", metric_vals)  # Unique Actual Interviews & Eligible Households
-        self.assertIn("70", metric_vals)  # Yr-1 Realistic Buy (training 9999/5000 excluded)
+        self.assertEqual(len(at.metric), 0)
+        df_tables = [d.value for d in at.dataframe]
+        self.assertGreater(len(df_tables), 10)
+        t1_progress = df_tables[0]
+        self.assertEqual(
+            t1_progress.loc[
+                t1_progress["Operational Metric / Screening Indicator"] == "Total Unique Actual Interviews (Analysis Base)",
+                "Value",
+            ].iloc[0],
+            "2",
+        )
+        t1_demand = [
+            d for d in df_tables if "Commercial Demand & WTP Indicator" in d.columns
+        ][0]
+        self.assertEqual(
+            t1_demand.loc[
+                t1_demand["Commercial Demand & WTP Indicator"] == "Year-1 Realistic Effective Planned Buy (Post-Budget Check)",
+                "Value",
+            ].iloc[0],
+            "70",
+        )
 
     def test_count_multiselect_handles_nan_and_string_dtype(self):
         # Regression test for Streamlit Cloud pandas StringDtype / np.nan / pd.NA handling
