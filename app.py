@@ -18,6 +18,7 @@ from src.auth import (
 )
 from src.charts import (
     chart_daily_trend,
+    chart_demand_curve,
     chart_demand_price_sensitivity,
     chart_demographics_age_edu,
     chart_gps_map,
@@ -147,7 +148,7 @@ st.markdown(
 
 
 def _is_pct_col(col_name: str) -> bool:
-    return bool(re.search(r"(%|\bPct\b|\bRate\b|\bShare\b|Retention)", col_name))
+    return bool(re.search(r"(\(%\)|\bPct\b|\bRate\b|\bShare\b|Retention)", col_name))
 
 
 def _is_int_col(col_name: str) -> bool:
@@ -644,7 +645,7 @@ def render_dashboard() -> None:
         for idx, tbl in enumerate(sec.tables):
             _render_table(tbl, key_prefix=f"t6_{idx}")
 
-    # Tab 8: Sec 9 Future Demand & WTP
+    # Tab 8: Future Demand & WTP
     with tabs[7]:
         sec = sections[7]
         _render_section_header(sec)
@@ -657,6 +658,24 @@ def render_dashboard() -> None:
             fig_dem = chart_demand_price_sensitivity(sec.tables[1].data)
             if fig_dem is not None:
                 st.plotly_chart(fig_dem, width="stretch")
+
+        t2_df = sec.tables[1].data
+        active_sp = t2_df[
+            (t2_df["Tree Species"] != "ALL SPECIES COMBINED") & (t2_df["Mean Qty per Buyer"].fillna(0) > 0)
+        ]["Tree Species"].tolist()
+        if active_sp:
+            scope_opts = ["Fruit & Agroforestry (Zoomed)", "All Active Species", *active_sp]
+            curve_scope = st.selectbox(
+                "Demand Curve Species Scope",
+                options=scope_opts,
+                index=0,
+                key="demand_curve_scope",
+                help="Plots Price (ETB) against Mean Quantity per Buyer across Base Price, +20% Price, and Mean Max WTP (diamonds).",
+            )
+            fig_curve = chart_demand_curve(t2_df, scope=curve_scope)
+            if fig_curve is not None:
+                st.plotly_chart(fig_curve, width="stretch")
+
         for idx, tbl in enumerate(sec.tables):
             _render_table(tbl, key_prefix=f"t7_{idx}")
 

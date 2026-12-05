@@ -14,6 +14,7 @@ from streamlit.testing.v1 import AppTest
 
 from src.charts import (
     chart_daily_trend,
+    chart_demand_curve,
     chart_demand_price_sensitivity,
     chart_demographics_age_edu,
     chart_gps_map,
@@ -234,12 +235,46 @@ class TestJimmaPipeline(unittest.TestCase):
         sections = build_all_sections(proc)
         self.assertEqual(len(sections), 9)
 
-        # Verify Excel workbook export has all 9 tabs
+        # Verify Excel workbook export has all 9 tabs with clean section names
         xlsx_bytes = build_styled_excel_bytes(sections)
         wb = openpyxl.load_workbook(BytesIO(xlsx_bytes))
         self.assertEqual(len(wb.sheetnames), 9)
         self.assertIn("Survey Progress", wb.sheetnames)
-        self.assertIn("Sec 9 Future Demand & WTP", wb.sheetnames)
+        self.assertIn("Socioeconomics", wb.sheetnames)
+        self.assertIn("Future Demand & WTP", wb.sheetnames)
+
+        # Verify Section 9 / Future Demand table revisions
+        sec9 = sections[7]
+        titles = [t.title for t in sec9.tables]
+        self.assertFalse(any("TABLE 4B:" in t or "TABLE 4C:" in t for t in titles))
+        t2 = sec9.tables[1].data
+        self.assertNotIn("Total Qty at Base (Sum)", t2.columns)
+        self.assertNotIn("Total Qty at +20% (Sum)", t2.columns)
+        self.assertNotIn("Revenue Potential Base (ETB)", t2.columns)
+        self.assertIn("Mean Qty per Buyer", t2.columns)
+        self.assertIn("Mean Qty at +20%", t2.columns)
+
+        t5a = sec9.tables[4].data
+        self.assertIn("Mean Yr1 Realistic Buy", t5a.columns)
+        self.assertFalse(any("(Sum)" in c for c in t5a.columns))
+
+        t5c = sec9.tables[6].data
+        self.assertNotIn("Total Y2-Y3 Combined Buy (Sum)", t5c.columns)
+
+        t7 = sec9.tables[8].data
+        self.assertIn("Mean Yr1 Buy per HH", t7.columns)
+        self.assertIn("Median Yr1 Buy per HH", t7.columns)
+        self.assertFalse(any("(Sum)" in c for c in t7.columns))
+
+        # Verify +20% Price and Mean Qty at +20% are NOT misclassified as percentage columns
+        import app as streamlit_app
+        from src.exports import _classify_column
+        self.assertFalse(streamlit_app._is_pct_col("+20% Price (ETB)"))
+        self.assertFalse(streamlit_app._is_pct_col("Mean Qty at +20%"))
+        self.assertTrue(streamlit_app._is_pct_col("Qty Retention at +20% (%)"))
+        self.assertEqual(_classify_column("+20% Price (ETB)"), "DECIMAL2")
+        self.assertEqual(_classify_column("Mean Qty at +20%"), "DECIMAL2")
+        self.assertEqual(_classify_column("Qty Retention at +20% (%)"), "PERCENT")
 
         # Verify chart builders run cleanly
         self.assertIsNotNone(chart_woreda_progress(sections[0].tables[1].data))
@@ -251,6 +286,7 @@ class TestJimmaPipeline(unittest.TestCase):
         self.assertIsNotNone(chart_preference_borda(sections[6].tables[0].data))
         self.assertIsNotNone(chart_wtp_donut(sections[7].tables[3].data))
         self.assertIsNotNone(chart_demand_price_sensitivity(sections[7].tables[1].data))
+        self.assertIsNotNone(chart_demand_curve(sections[7].tables[1].data, scope="All Active Species"))
         self.assertIsNotNone(chart_gps_map(proc.df))
 
     def test_empty_after_training_exclusion(self):
@@ -327,6 +363,42 @@ class TestJimmaPipeline(unittest.TestCase):
         str_dtype = pd.Series(["income", None, "shade"], dtype="string")
         out_str = count_multiselect(str_dtype, WHY_HELPFUL_LABELS, denom_n=3, item_col="Reason Most Helpful")
         self.assertEqual(int(out_str[out_str["Code"] == "income"]["Households (N)"].iloc[0]), 1)
+
+    def test_facasa_land_conversion_four_per_hectare(self):
+        # 1 hectare = 4 Facasa / Fechasa (0.25 ha each), overriding stale Kobo 0.125 values
+        df_raw = pd.DataFrame(
+            [
+                {
+                    "resp_id": "F-1",
+                    "survey_date": "2026-12-03",
+                    "consent": "1",
+                    "deci_maker": "1",
+                    "knows_info": "1",
+                    "land_unit": "facasa",
+                    "land_own_input": "4",
+                    "land_ha": "0.5",
+                    "is_smallholder": "1",
+                },
+                {
+                    "resp_id": "F-2",
+                    "survey_date": "2026-12-03",
+                    "consent": "1",
+                    "deci_maker": "1",
+                    "knows_info": "1",
+                    "land_unit": "facasa",
+                    "land_own_input": "12",
+                    "land_ha": "1.5",
+                    "is_smallholder": "1",
+                },
+            ]
+        )
+        proc = process_survey_data(df_raw, analysis_start_date=date(2026, 12, 2))
+        r1 = proc.elig_df.loc[proc.elig_df["resp_id_clean"] == "F-1"].iloc[0]
+        r2 = proc.elig_df.loc[proc.elig_df["resp_id_clean"] == "F-2"].iloc[0]
+        self.assertAlmostEqual(float(r1["land_ha_num"]), 1.0)
+        self.assertTrue(bool(r1["is_smallholder_flag"]))
+        self.assertAlmostEqual(float(r2["land_ha_num"]), 3.0)
+        self.assertFalse(bool(r2["is_smallholder_flag"]))
 
 
 if __name__ == "__main__":

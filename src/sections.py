@@ -523,7 +523,7 @@ def build_tab2_socioeconomic(data: ProcessedSurveyData) -> SectionReport:
     t6_socio_woreda = _append_total_row(t6_body, t6_tot)
 
     return SectionReport(
-        sheet_name="Sec 3 Socioeconomic",
+        sheet_name="Socioeconomics",
         banner_title="Section 3: Household Socio-Economic Profile",
         banner_sub=f"Eligible Households: N = {n_elig} | Demographics, Education & Household Composition",
         tables=[
@@ -699,7 +699,7 @@ def build_tab3_land_livelihood(data: ProcessedSurveyData) -> SectionReport:
 
     mean_land_txt = _fmt_val(safe_mean(elig_df["land_ha_num"], 2), 2) if n_elig else "N/A"
     return SectionReport(
-        sheet_name="Sec 4 Land & Livelihood",
+        sheet_name="Land & Livelihood",
         banner_title="Section 4: Land Ownership, Livelihood & Major Crops",
         banner_sub=(
             f"Eligible Households: N = {n_elig} | Mean Land: {mean_land_txt} ha "
@@ -893,7 +893,7 @@ def build_tab4_current_trees(data: ProcessedSurveyData) -> SectionReport:
 
     tot_stock_fmt = _fmt_int(safe_sum(elig_df["cur_trees_total"])) if n_elig else "0"
     return SectionReport(
-        sheet_name="Sec 5 Current Trees",
+        sheet_name="Current Trees",
         banner_title="Section 5: Current Trees, Varieties, Uses & 3-Year Planting Capacity",
         banner_sub=f"Eligible HHs: N = {n_elig} | Tree Owners: n = {n_tree_owners} | Total Existing Stock: {tot_stock_fmt} trees",
         tables=[
@@ -1128,7 +1128,7 @@ def build_tab5_past_planting(data: ProcessedSurveyData) -> SectionReport:
     )[["Organization / Program Active in Kebele", "Households (N)", "Share Where NGO Present (%)", "Share of Total Mentions (%)"]]
 
     return SectionReport(
-        sheet_name="Sec 6 Past Planting",
+        sheet_name="Past Planting",
         banner_title="Section 6: Past Seedling Planting, Sourcing, Mortality, Unmet Demand & NGOs",
         banner_sub=(
             f"Eligible HHs: N = {n_elig} | Planters Last Year: n = {n_planters} "
@@ -1265,7 +1265,7 @@ def build_tab6_constraints_ext(data: ProcessedSurveyData) -> SectionReport:
     t6_ext_woreda = _append_total_row(t6_body, t6_tot)
 
     return SectionReport(
-        sheet_name="Sec 7 Constraints & Ext",
+        sheet_name="Constraints & Extension",
         banner_title="Section 7: Tree-Planting Constraints, Extension & Support Needs",
         banner_sub=(
             f"Eligible HHs: N = {n_elig} | DA Present: {_fmt_pct(n_da, n_elig, 1)} "
@@ -1428,7 +1428,7 @@ def build_tab7_preference_ranking(data: ProcessedSurveyData) -> SectionReport:
         )
 
     return SectionReport(
-        sheet_name="Sec 8 Preference Ranking",
+        sheet_name="Preference Ranking",
         banner_title="Section 8: Species Preference Ranking & Intended Uses",
         banner_sub=f"Eligible HHs: N = {n_elig} | 14 Standard Species + Local Other Nominations (Rank 1 = Highest Priority)",
         tables=[
@@ -1544,36 +1544,35 @@ def build_tab8_future_demand(data: ProcessedSurveyData) -> SectionReport:
                 "+20% Price (ETB)": p20_p,
                 "Interested Buyers (N)": n_int,
                 "Share of Cash Buyers (%)": safe_rate(n_int, max(1, n_buyers)),
-                "Total Qty at Base (Sum)": sum_qb,
                 "Mean Qty per Buyer": safe_mean(qb_valid, 1),
-                "Total Qty at +20% (Sum)": sum_qp,
+                "Mean Qty at +20%": safe_mean(qp_valid, 1),
                 "Qty Retention at +20% (%)": retention,
                 "Implied Price Elasticity": arc_elast,
                 "Mean Max WTP (ETB)": safe_mean(mp_valid, 2),
                 "Median Max WTP (ETB)": safe_median(mp_valid, 2),
                 "Max WTP Range High (ETB)": safe_max(mp_valid, 2),
-                "Revenue Potential Base (ETB)": round(sum_qb * base_p, 0),
+                "_sort_qb": sum_qb,
+                "_sort_qp": sum_qp,
             }
         )
 
-    t2_body = pd.DataFrame(d_rows).sort_values(
-        by=["Total Qty at Base (Sum)", "Interested Buyers (N)"], ascending=[False, False]
+    t2_sorted = pd.DataFrame(d_rows).sort_values(
+        by=["_sort_qb", "Interested Buyers (N)"], ascending=[False, False]
     )
-    tot_qb_all = float(t2_body["Total Qty at Base (Sum)"].sum())
-    tot_qp_all = float(t2_body["Total Qty at +20% (Sum)"].sum())
-    tot_rev_all = float(t2_body["Revenue Potential Base (ETB)"].sum())
+    tot_qb_all = float(t2_sorted["_sort_qb"].sum())
+    tot_qp_all = float(t2_sorted["_sort_qp"].sum())
+    t2_body = t2_sorted.drop(columns=["_sort_qb", "_sort_qp"])
 
     t2_tot = pd.DataFrame(
         [
             {
-                "Tree Species": "ALL SPECIES COMBINED (UNADJUSTED SUM)",
+                "Tree Species": "ALL SPECIES COMBINED",
                 "Base Price (ETB)": np.nan,
                 "+20% Price (ETB)": np.nan,
                 "Interested Buyers (N)": n_buyers,
                 "Share of Cash Buyers (%)": safe_rate(n_buyers, n_elig),
-                "Total Qty at Base (Sum)": tot_qb_all,
-                "Mean Qty per Buyer": safe_mean(buyers_df["yr1_species_sum"], 1) if n_buyers else np.nan,
-                "Total Qty at +20% (Sum)": tot_qp_all,
+                "Mean Qty per Buyer": round(tot_qb_all / n_buyers, 1) if n_buyers > 0 else np.nan,
+                "Mean Qty at +20%": round(tot_qp_all / n_buyers, 1) if n_buyers > 0 else np.nan,
                 "Qty Retention at +20% (%)": safe_rate(tot_qp_all, tot_qb_all),
                 "Implied Price Elasticity": round(((tot_qp_all - tot_qb_all) / tot_qb_all) / 0.20, 2)
                 if tot_qb_all > 0
@@ -1581,7 +1580,6 @@ def build_tab8_future_demand(data: ProcessedSurveyData) -> SectionReport:
                 "Mean Max WTP (ETB)": np.nan,
                 "Median Max WTP (ETB)": np.nan,
                 "Max WTP Range High (ETB)": np.nan,
-                "Revenue Potential Base (ETB)": tot_rev_all,
             }
         ]
     )
@@ -1606,7 +1604,7 @@ def build_tab8_future_demand(data: ProcessedSurveyData) -> SectionReport:
         )
     t3_pref_variety = pd.DataFrame(t3_rows)
 
-    # Table 4A: WTP Distribution
+    # Table 4: WTP Distribution
     t4a_rows = []
     for code, lbl in WTP_LABELS.items():
         sub = elig_df[elig_df["wtp_clean"] == code] if n_elig else elig_df
@@ -1622,31 +1620,7 @@ def build_tab8_future_demand(data: ProcessedSurveyData) -> SectionReport:
         )
     t4a_wtp_dist = pd.DataFrame(t4a_rows)
 
-    # Table 4B: Free-Only Species
-    free_ext = {**SPECIES_16_LABELS, "none": "None / Not planning any"}
-    t4b_free_species = count_multiselect(
-        get_col_chr(elig_df, "free_only_species"),
-        free_ext,
-        denom_n=n_elig,
-        item_col="Species Wanted Only If Free",
-        sample_col="Share of Eligible HHs (%)",
-    )[["Species Wanted Only If Free", "Households (N)", "Share of Eligible HHs (%)", "Share of Total Mentions (%)"]]
-
-    # Table 4C: Reasons Not Buying with Cash
-    no_reasons_comb = coalesce_series(
-        get_col_chr(elig_df, "wtp_no_reason"),
-        get_col_chr(elig_df, "wtp_no_reason_after_species"),
-    )
-    n_no_reasons = int(no_reasons_comb.notna().sum())
-    t4c_no_reasons = count_multiselect(
-        no_reasons_comb,
-        WTP_NO_REASON_LABELS,
-        denom_n=max(1, n_no_reasons),
-        item_col="Reason Not Buying with Cash",
-        sample_col="Share of Non-Buyers (%)",
-    )[["Reason Not Buying with Cash", "Households (N)", "Share of Non-Buyers (%)", "Share of Total Mentions (%)"]]
-
-    # Table 5A: Additionality
+    # Table 5A: Additionality (Mean / Average per Buyer)
     eff_buyers = elig_df[elig_df["eff_buy_yr1"] > 0] if n_elig else elig_df
     n_eff_b = len(eff_buyers)
     inc_col = get_col_chr(eff_buyers, "incremental_or_replace")
@@ -1659,10 +1633,10 @@ def build_tab8_future_demand(data: ProcessedSurveyData) -> SectionReport:
                 "Additionality Category": lbl,
                 "Buyers (N)": n_c,
                 "Share of Buyers (%)": safe_rate(n_c, max(1, n_eff_b)) if n_eff_b else 0.0,
-                "Yr1 Realistic Buy (Sum)": safe_sum(sub["eff_buy_yr1"]) if n_c else 0.0,
-                "Yr1 Net Incremental (Sum)": safe_sum(sub["net_inc_yr1"]) if n_c else 0.0,
-                "3-Yr Realistic Buy (Sum)": safe_sum(sub["tot_3yr_buy"]) if n_c else 0.0,
-                "3-Yr Net Incremental (Sum)": safe_sum(sub["net_inc_3yr"]) if n_c else 0.0,
+                "Mean Yr1 Realistic Buy": safe_mean(sub["eff_buy_yr1"], 1) if n_c else np.nan,
+                "Mean Yr1 Net Incremental": safe_mean(sub["net_inc_yr1"], 1) if n_c else np.nan,
+                "Mean 3-Yr Realistic Buy": safe_mean(sub["tot_3yr_buy"], 1) if n_c else np.nan,
+                "Mean 3-Yr Net Incremental": safe_mean(sub["net_inc_3yr"], 1) if n_c else np.nan,
             }
         )
     t5a_additionality = pd.DataFrame(t5a_rows)
@@ -1689,7 +1663,6 @@ def build_tab8_future_demand(data: ProcessedSurveyData) -> SectionReport:
                 "Households (N)": n_c,
                 "Share (%)": safe_rate(n_c, n_elig),
                 "Mean Annual Buy Qty (Y2-Y3)": safe_mean(sub["y2_y3_annual_num"], 1) if n_c else np.nan,
-                "Total Y2-Y3 Combined Buy (Sum)": safe_sum(sub["y2_y3_total_num"]) if n_c else 0.0,
             }
         )
     t5c_y2_y3_plan = pd.DataFrame(t5c_rows)
@@ -1703,7 +1676,7 @@ def build_tab8_future_demand(data: ProcessedSurveyData) -> SectionReport:
         sample_col="Share of Eligible HHs (%)",
     )[["Expected Project Impact Pathway", "Households (N)", "Share of Eligible HHs (%)", "Share of Total Mentions (%)"]]
 
-    # Table 7: Commercial Demand by Woreda
+    # Table 7: Commercial Demand by Woreda (Mean & Median only)
     if n_elig > 0:
         w_rows = []
         for w, grp in elig_df.groupby("woreda_label", dropna=False):
@@ -1715,16 +1688,20 @@ def build_tab8_future_demand(data: ProcessedSurveyData) -> SectionReport:
                     "Eligible HHs (N)": n_g,
                     "Cash Buyers (N)": n_cb,
                     "Cash WTP Rate (%)": safe_rate(n_cb, n_g),
-                    "Yr1 Realistic Buy (Sum)": safe_sum(grp["eff_buy_yr1"]),
                     "Mean Yr1 Buy per HH": safe_mean(grp["eff_buy_yr1"], 1),
-                    "Yr1 Net Incremental (Sum)": safe_sum(grp["net_inc_yr1"]),
-                    "Yr1 Budget (Sum ETB)": round(safe_sum(grp["eff_budget_yr1"]), 0),
-                    "3-Yr Realistic Buy (Sum)": safe_sum(grp["tot_3yr_buy"]),
-                    "3-Yr Net Incremental (Sum)": safe_sum(grp["net_inc_3yr"]),
+                    "Median Yr1 Buy per HH": safe_median(grp["eff_buy_yr1"], 1),
+                    "Mean Yr1 Net Incremental": safe_mean(grp["net_inc_yr1"], 1),
+                    "Median Yr1 Net Incremental": safe_median(grp["net_inc_yr1"], 1),
+                    "Mean Yr1 Budget (ETB)": safe_mean(grp["eff_budget_yr1"], 1),
+                    "Median Yr1 Budget (ETB)": safe_median(grp["eff_budget_yr1"], 1),
+                    "Mean 3-Yr Buy per HH": safe_mean(grp["tot_3yr_buy"], 1),
+                    "Median 3-Yr Buy per HH": safe_median(grp["tot_3yr_buy"], 1),
+                    "Mean 3-Yr Net Incremental": safe_mean(grp["net_inc_3yr"], 1),
+                    "Median 3-Yr Net Incremental": safe_median(grp["net_inc_3yr"], 1),
                 }
             )
         t7_body = pd.DataFrame(w_rows).sort_values(
-            by=["Yr1 Realistic Buy (Sum)", "Eligible HHs (N)"], ascending=[False, False]
+            by=["Mean Yr1 Buy per HH", "Eligible HHs (N)"], ascending=[False, False]
         )
     else:
         t7_body = pd.DataFrame(
@@ -1733,12 +1710,16 @@ def build_tab8_future_demand(data: ProcessedSurveyData) -> SectionReport:
                 "Eligible HHs (N)",
                 "Cash Buyers (N)",
                 "Cash WTP Rate (%)",
-                "Yr1 Realistic Buy (Sum)",
                 "Mean Yr1 Buy per HH",
-                "Yr1 Net Incremental (Sum)",
-                "Yr1 Budget (Sum ETB)",
-                "3-Yr Realistic Buy (Sum)",
-                "3-Yr Net Incremental (Sum)",
+                "Median Yr1 Buy per HH",
+                "Mean Yr1 Net Incremental",
+                "Median Yr1 Net Incremental",
+                "Mean Yr1 Budget (ETB)",
+                "Median Yr1 Budget (ETB)",
+                "Mean 3-Yr Buy per HH",
+                "Median 3-Yr Buy per HH",
+                "Mean 3-Yr Net Incremental",
+                "Median 3-Yr Net Incremental",
             ]
         )
 
@@ -1749,19 +1730,23 @@ def build_tab8_future_demand(data: ProcessedSurveyData) -> SectionReport:
                 "Eligible HHs (N)": n_elig,
                 "Cash Buyers (N)": n_buyers,
                 "Cash WTP Rate (%)": safe_rate(n_buyers, n_elig),
-                "Yr1 Realistic Buy (Sum)": tot_yr1_eff,
                 "Mean Yr1 Buy per HH": safe_mean(elig_df["eff_buy_yr1"], 1) if n_elig else np.nan,
-                "Yr1 Net Incremental (Sum)": tot_yr1_inc,
-                "Yr1 Budget (Sum ETB)": round(tot_budget, 0),
-                "3-Yr Realistic Buy (Sum)": tot_3yr_eff,
-                "3-Yr Net Incremental (Sum)": tot_3yr_inc,
+                "Median Yr1 Buy per HH": safe_median(elig_df["eff_buy_yr1"], 1) if n_elig else np.nan,
+                "Mean Yr1 Net Incremental": safe_mean(elig_df["net_inc_yr1"], 1) if n_elig else np.nan,
+                "Median Yr1 Net Incremental": safe_median(elig_df["net_inc_yr1"], 1) if n_elig else np.nan,
+                "Mean Yr1 Budget (ETB)": safe_mean(elig_df["eff_budget_yr1"], 1) if n_elig else np.nan,
+                "Median Yr1 Budget (ETB)": safe_median(elig_df["eff_budget_yr1"], 1) if n_elig else np.nan,
+                "Mean 3-Yr Buy per HH": safe_mean(elig_df["tot_3yr_buy"], 1) if n_elig else np.nan,
+                "Median 3-Yr Buy per HH": safe_median(elig_df["tot_3yr_buy"], 1) if n_elig else np.nan,
+                "Mean 3-Yr Net Incremental": safe_mean(elig_df["net_inc_3yr"], 1) if n_elig else np.nan,
+                "Median 3-Yr Net Incremental": safe_median(elig_df["net_inc_3yr"], 1) if n_elig else np.nan,
             }
         ]
     )
     t7_demand_woreda = _append_total_row(t7_body, t7_tot)
 
     return SectionReport(
-        sheet_name="Sec 9 Future Demand & WTP",
+        sheet_name="Future Demand & WTP",
         banner_title="Section 9: Future Demand, Willingness to Pay, Price Sensitivity & Additionality",
         banner_sub=(
             f"Cash Buyers: n = {n_buyers}/{n_elig} ({_fmt_pct(n_buyers, n_elig, 1)}) "
@@ -1771,14 +1756,12 @@ def build_tab8_future_demand(data: ProcessedSurveyData) -> SectionReport:
             TableSpec("TABLE 1: SECTION 9 COMMERCIAL DEMAND, WTP & ADDITIONALITY KPI SUMMARY", t1_demand_kpi, False),
             TableSpec("TABLE 2: SPECIES-LEVEL COMMERCIAL DEMAND, +20% PRICE SENSITIVITY & MAX WTP", t2_species_demand, True),
             TableSpec("TABLE 3: PREFERRED VARIETY TYPE AMONG FRUIT & COFFEE CASH BUYERS", t3_pref_variety, False),
-            TableSpec("TABLE 4A: OVERALL WILLINGNESS TO PAY (WTP) BREAKDOWN", t4a_wtp_dist, False),
-            TableSpec("TABLE 4B: TREE SPECIES WANTED ONLY IF GIVEN FOR FREE", t4b_free_species, False),
-            TableSpec("TABLE 4C: REASONS FOR NOT BUYING SEEDLINGS WITH CASH", t4c_no_reasons, False),
+            TableSpec("TABLE 4: OVERALL WILLINGNESS TO PAY (WTP) BREAKDOWN", t4a_wtp_dist, False),
             TableSpec("TABLE 5A: COMMERCIAL ADDITIONALITY VS. SOURCE REPLACEMENT (YEAR 1 & 3-YR)", t5a_additionality, False),
             TableSpec("TABLE 5B: EXISTING SOURCES OR TREES REPLACED BY COMMERCIAL SEEDLINGS", t5b_replaced_sources, False),
             TableSpec("TABLE 5C: MULTI-YEAR DEMAND OUTLOOK (YEARS 2 & 3: 2028–2029)", t5c_y2_y3_plan, False),
             TableSpec("TABLE 6: EXPECTED PROJECT IMPACT PATHWAYS", t6_impact_pathways, False),
-            TableSpec("TABLE 7: COMMERCIAL DEMAND & ADDITIONALITY BY WOREDA", t7_demand_woreda, True),
+            TableSpec("TABLE 7: COMMERCIAL DEMAND & ADDITIONALITY BY WOREDA (MEAN & MEDIAN)", t7_demand_woreda, True),
         ],
     )
 
@@ -1928,7 +1911,7 @@ def build_tab9_verification(data: ProcessedSurveyData) -> SectionReport:
         )
 
     return SectionReport(
-        sheet_name="Sec 10 Verification & Notes",
+        sheet_name="Verification & Notes",
         banner_title="Section 10: Survey Verification, GPS Quality & Enumerator Observations",
         banner_sub=(
             f"Unique Actual Interviews: N = {n_actual} | Mean Duration: "

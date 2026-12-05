@@ -195,17 +195,17 @@ def chart_wtp_donut(t4a_wtp: pd.DataFrame) -> go.Figure | None:
 
 
 def chart_demand_price_sensitivity(t2_demand: pd.DataFrame) -> go.Figure | None:
-    df = t2_demand[t2_demand["Tree Species"] != "ALL SPECIES COMBINED (UNADJUSTED SUM)"].copy()
-    df = df[df["Total Qty at Base (Sum)"] > 0]
+    df = t2_demand[t2_demand["Tree Species"] != "ALL SPECIES COMBINED"].copy()
+    df = df[df["Mean Qty per Buyer"].fillna(0) > 0]
     if len(df) == 0:
         return None
-    df = df.sort_values("Total Qty at Base (Sum)", ascending=True)
+    df = df.sort_values("Mean Qty per Buyer", ascending=True)
     fig = go.Figure()
     fig.add_trace(
         go.Bar(
             y=df["Tree Species"],
-            x=df["Total Qty at Base (Sum)"],
-            name="Qty at Base Price",
+            x=df["Mean Qty per Buyer"],
+            name="Mean Qty at Base Price",
             orientation="h",
             marker_color=OAF_PRI_GREEN,
         )
@@ -213,8 +213,8 @@ def chart_demand_price_sensitivity(t2_demand: pd.DataFrame) -> go.Figure | None:
     fig.add_trace(
         go.Bar(
             y=df["Tree Species"],
-            x=df["Total Qty at +20% (Sum)"],
-            name="Qty at +20% Price",
+            x=df["Mean Qty at +20%"],
+            name="Mean Qty at +20% Price",
             orientation="h",
             marker_color=OAF_ACCENT_AMBER,
         )
@@ -222,8 +222,75 @@ def chart_demand_price_sensitivity(t2_demand: pd.DataFrame) -> go.Figure | None:
     fig.update_layout(barmode="group")
     return _apply_theme(
         fig,
-        "Year-1 Commercial Seedling Demand: Base Price vs. +20% Price",
+        "Mean Year-1 Demand per Buyer: Base Price vs. +20% Price",
         height=max(340, 28 * len(df) + 100),
+    )
+
+
+def chart_demand_curve(t2_demand: pd.DataFrame, scope: str = "Fruit & Agroforestry (Zoomed)") -> go.Figure | None:
+    """Plot empirical demand curve (Price ETB vs. Mean Quantity per Buyer) across Base and +20% scenarios."""
+    df = t2_demand[t2_demand["Tree Species"] != "ALL SPECIES COMBINED"].copy()
+    df = df[df["Mean Qty per Buyer"].fillna(0) > 0]
+    if len(df) == 0:
+        return None
+
+    if scope == "Fruit & Agroforestry (Zoomed)":
+        sub = df[df["Tree Species"] != "Arabica Coffee"]
+        if len(sub) > 0:
+            df = sub
+    elif scope not in ("All Active Species", "Fruit & Agroforestry (Zoomed)"):
+        sub = df[df["Tree Species"] == scope]
+        if len(sub) > 0:
+            df = sub
+
+    fig = go.Figure()
+    for idx, (_, row) in enumerate(df.iterrows()):
+        sp = str(row["Tree Species"])
+        p0 = float(row["Base Price (ETB)"])
+        p1 = float(row["+20% Price (ETB)"])
+        q0 = float(row["Mean Qty per Buyer"])
+        q1 = float(row["Mean Qty at +20%"]) if pd.notna(row["Mean Qty at +20%"]) else q0
+        max_wtp = row["Mean Max WTP (ETB)"]
+        color = OAF_CHART_PALETTE[idx % len(OAF_CHART_PALETTE)]
+
+        fig.add_trace(
+            go.Scatter(
+                x=[q0, q1],
+                y=[p0, p1],
+                mode="lines+markers",
+                name=sp,
+                line=dict(color=color, width=2.8),
+                marker=dict(size=10, color=color),
+                hovertemplate=(
+                    f"<b>{sp}</b><br>"
+                    "Mean Qty: %{x:.1f} seedlings<br>"
+                    "Price: %{y:.1f} ETB<extra></extra>"
+                ),
+            )
+        )
+        if pd.notna(max_wtp):
+            fig.add_trace(
+                go.Scatter(
+                    x=[min(q0, q1)],
+                    y=[float(max_wtp)],
+                    mode="markers",
+                    name=f"{sp} (Mean Max WTP)",
+                    showlegend=False,
+                    marker=dict(symbol="diamond", size=9, color=color, line=dict(width=1, color="#FFFFFF")),
+                    hovertemplate=(
+                        f"<b>{sp} — Mean Max WTP</b><br>"
+                        "Mean Max WTP: %{y:.1f} ETB<br>"
+                        "Ref Qty: %{x:.1f} seedlings<extra></extra>"
+                    ),
+                )
+            )
+
+    fig.update_xaxes(title="Mean Quantity per Buyer (Seedlings)")
+    fig.update_yaxes(title="Price per Seedling (ETB)")
+    return _apply_theme(
+        fig,
+        f"Demand Curve: Mean Quantity vs. Price (ETB) — {scope}",
+        height=400,
     )
 
 

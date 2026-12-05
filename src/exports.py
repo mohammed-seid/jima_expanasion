@@ -34,7 +34,7 @@ BORDER_TOTAL = Border(left=THIN_GRAY, right=THIN_GRAY, top=THIN_GRAY, bottom=DOU
 
 
 def _classify_column(col_name: str) -> str:
-    if re.search(r"(%|\bPct\b|\bRate\b|\bShare\b|Retention)", col_name):
+    if re.search(r"(\(%\)|\bPct\b|\bRate\b|\bShare\b|Retention)", col_name):
         return "PERCENT"
     if (
         re.search(r"(\(N\)|\(Sum\)|Total Seedlings|Total Trees|Total Qty|Total Planned|Total 3-Yr|Capacity \(Sum\))", col_name)

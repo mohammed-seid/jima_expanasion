@@ -209,7 +209,7 @@ CROP_LABELS = {
 LAND_UNIT_LABELS = {
     "hectare": "Hectare (ha)",
     "timad": "Timad / Qarxi / Qadda (0.25 ha)",
-    "facasa": "Facasa / Fechasa (0.125 ha)",
+    "facasa": "Facasa / Fechasa (0.25 ha)",
 }
 
 PREF_VARIETY_LABELS = {

@@ -458,13 +458,25 @@ def process_survey_data(
     df["age_num"] = get_col_num_na(df, "resp_age")
     df["hh_size_num"] = get_col_num_na(df, "hh_size")
 
-    land_ha_num = coalesce_series(get_col_num_na(df, "land_ha"), get_col_num_na(df, "land_own_total"))
+    land_unit_col = get_col_chr(df, "land_unit").fillna("").str.lower()
+    land_own_inp = get_col_num_na(df, "land_own_input")
+    land_ha_raw = coalesce_series(get_col_num_na(df, "land_ha"), get_col_num_na(df, "land_own_total"))
+
+    # 1 hectare = 4 Facasa/Fechasa (0.25 ha) and 4 Timad (0.25 ha)
+    land_ha_num = land_ha_raw.copy()
+    facasa_mask = (land_unit_col == "facasa") & land_own_inp.notna()
+    timad_mask = (land_unit_col == "timad") & land_own_inp.notna()
+    hectare_mask = (land_unit_col == "hectare") & land_own_inp.notna()
+    land_ha_num = land_ha_num.where(~facasa_mask, land_own_inp * 0.25)
+    land_ha_num = land_ha_num.where(~timad_mask, land_own_inp * 0.25)
+    land_ha_num = land_ha_num.where(~hectare_mask, land_own_inp)
     df["land_ha_num"] = land_ha_num
+
     is_sm_col = get_col_num_na(df, "is_smallholder")
     df["is_smallholder_flag"] = np.where(
-        is_sm_col.notna(),
-        is_sm_col == 1.0,
-        np.where(land_ha_num.notna(), land_ha_num < 3.0, False),
+        land_ha_num.notna(),
+        land_ha_num < 3.0,
+        np.where(is_sm_col.notna(), is_sm_col == 1.0, False),
     )
 
     df["has_trees_flag"] = _is_yes_flag(get_col_chr(df, "has_trees"))
